@@ -17,13 +17,26 @@ export async function middleware(request) {
   // 'unsafe-inline' for React style attributes.
   const nonce = makeNonce()
   const isDev = process.env.NODE_ENV === 'development'
+  // Netlify runs this middleware at the edge, but the x-nonce request header
+  // never reaches the SSR renderer there — Next then emits inline flight
+  // scripts WITHOUT nonces and the browser blocks them all (blank page).
+  // On Netlify only, fall back to 'unsafe-inline' for scripts (all other
+  // directives stay strict); elsewhere the per-request nonce is kept.
+  const hostForEnv = request.headers.get('host') || ''
+  const isNetlify =
+    !!process.env.NETLIFY ||
+    !!process.env.CONTEXT ||
+    hostForEnv.endsWith('.netlify.app') ||
+    !!request.headers.get('x-nf-request-id')
   const csp = [
     "default-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'self' https://*.e2b.app",
     "object-src 'none'",
-    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ''}`,
+    isNetlify
+      ? "script-src 'self' 'unsafe-inline'"
+      : `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
